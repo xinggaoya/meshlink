@@ -1,0 +1,25 @@
+#!/bin/sh
+#
+# meshlink 的 deb 卸载前脚本（由 Tauri 的 bundle.linux.deb.preRemoveScript 引用）。
+#
+# 卸载 / 彻底删除之前：停服务 + 取消开机自启。
+# **升级时什么都不做**：dpkg 替换文件是原子的，老进程可以继续跑；
+# 新文件放好之后由 postinst 的 restart 换过去，避免升级时断网。
+#
+set -e
+
+UNIT="meshlinkd.service"
+
+case "$1" in
+remove | deconfigure)
+	if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+		echo "[meshlink] 停止并取消开机自启 ${UNIT}"
+		systemctl disable --now "${UNIT}" >/dev/null 2>&1 || true
+	fi
+	;;
+upgrade | failed-upgrade)
+	# 升级：让老进程继续跑，postinst 会 restart 到新版本。
+	;;
+esac
+
+exit 0

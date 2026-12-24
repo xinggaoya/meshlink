@@ -1,0 +1,105 @@
+# **独立的 Cargo 工程**（不进根 workspace）：显式声明自己是 workspace 根，
+# 这样无论它在仓库的哪个位置（普通检出 / git worktree）都是独立构建的。
+[workspace]
+
+[package]
+name = "meshlink-desktop"
+version = "0.2.0"
+description = "meshlink 桌面客户端"
+# 桌面端是独立工程（不进根 workspace）：edition 单独跟到 2024，
+# 不受根 workspace 的 rust-version = 1.85 约束
+edition = "2024"
+
+[lib]
+# `_lib` 后缀是为了让库名唯一：在 Windows 上，
+# 二进制名和库名同名会冲突（cargo issue #8519）
+name = "meshlink_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[features]
+# **生产构建必须开这个 feature**（官方 Tauri 模板里也有，DO NOT REMOVE）。
+#
+# **不开会怎样**：`tauri` 这个 crate 的构建脚本看有没有 `custom-protocol`，
+# 没有就认为「还在 `tauri dev` 里」→ 窗口去连 **devUrl**
+# （`http://localhost:1420`，也就是 Vite 开发服务器）。
+# 那台机器上没跑 Vite 时，窗口里就是一个
+# **「Could not connect to localhost: Connection refused」** 的错误页。
+#
+# 也就是说：**光 `cargo build --release` 是不够的**，
+# 要 `cargo build --release --features custom-protocol`
+# （`pnpm tauri build` 会自己带上）。
+custom-protocol = ["tauri/custom-protocol"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# tray-icon：托盘常驻（关窗口隐藏到托盘）
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-opener = "2"
+# 开机自启：官方插件（Windows 写注册表 Run 键 / macOS 写 LaunchAgent / Linux 写 XDG 自启）。
+tauri-plugin-autostart = "2"
+# 单例：第二个实例启动时把已有实例的窗口叫到前面来，自己退出。
+# **必须注册成第一个插件**（官方要求）—— 否则第二个实例会先建自己的托盘。
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# 守护进程的本地 API（类型 + NDJSON 客户端）。
+# 路径依赖：桌面端是独立工程，不进根 workspace。
+meshlink-core = { path = "../../../crates/meshlink-core" }
+# 串流远程桌面要 `AsyncReadExt` / `AsyncWriteExt`（读帧桥、收发帧）。
+# `fs`：自动更新要往数据目录里写下载好的安装包。
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "sync", "time", "process", "net", "io-util", "fs"] }
+tracing = "0.1"
+# 桌面端是 GUI（没控制台），日志写文件才有得排障。
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "registry"] }
+tracing-appender = "0.2"
+openh264 = "0.9.10"
+
+# Unix 上的「当前进程是不是 root」用 geteuid() 判（不能看 `/` 的属主）。
+# Windows 抓屏：DXGI Desktop Duplication（复制整个桌面，无需用户选窗口）。
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    # 提权启动安装程序：ShellExecuteEx + runas（见 src/elevate.rs）。
+    # Win32_System_Registry 是 ShellExecuteEx 的硬依赖（结构体里有 HKEY 字段）。
+    "Win32_UI_Shell",
+    "Win32_System_Registry",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Gdi",
+    "Win32_Media_MediaFoundation",
+    "Win32_System_Ole",
+    "Win32_System_Variant",
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_System_LibraryLoader",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_Shutdown",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# `xtest` 特性：输入注入靠 XTEST 扩展（`FakeInput`）。
+# **不开这个特性就没有 `x11rb::protocol::xtest`** —— 那一整个模块
+# 在特性门禁后面。
+x11rb = { version = "0.14.0", features = ["xtest"] }
+xcap = "0.9.11"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# `highsierra` 特性：滚轮注入靠 `CGEvent::new_scroll_event`，
+# 而那个方法在 0.25 里**在特性门禁后面**（不开就没有）。
+core-graphics = { version = "0.25.0", features = ["highsierra"] }
+
+# 发布版优化：体积小、启动快
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

@@ -1,0 +1,19 @@
+/**
+ * Web 控制台的补充样式。
+ *
+ * 与平台无关的通用样式（页面骨架、设备卡片、响应式断点）在 @meshlink/ui 里，
+ * 由 @meshlink/ui 的入口统一引入；这里只放 Web 端自己的补充。
+ */
+
+/* 窗口背景与内容背景一致，避免启动瞬间的闪白。 */
+html,
+body {
+  background: var(--ml-color-bg);
+}
+
+/* 宽屏时给内容多一点边距（窄屏保持移动端的紧凑布局）。 */
+@media (min-width: 900px) {
+  body {
+    --ml-layout-gutter: 24px;
+  }
+}

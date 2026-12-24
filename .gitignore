@@ -1,0 +1,35 @@
+# Rust 构建产物
+target/
+**/*.rs.bk
+
+# 前端依赖与产物
+node_modules/
+dist/
+*.local
+
+# 本地工具与临时文件
+/.tools
+
+# 本地私人的「要查的字面量」清单（scripts/check-personal-data.mjs 读它）
+# —— 这个文件**绝不能入库**：里面记的就是不能公开的东西。
+/.personal-data.local.json
+/scripts/smoke-test.ps1.bak
+
+# 流程技能的工作区（临时产物，不入库）
+.superpowers/
+
+# 本地 git worktree（隔离工作区）
+.worktrees/
+
+# 编辑器
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# 本地学习记录（不提交）
+.learnings/
+
+# Python 缓存
+__pycache__/
+*.pyc

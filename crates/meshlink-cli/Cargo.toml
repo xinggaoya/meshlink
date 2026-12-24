@@ -1,0 +1,19 @@
+[package]
+name = "meshlink-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "meshlink 客户端：meshlinkd 守护进程的命令行前端"
+
+# 二进制叫 `meshlink`（守护进程那个叫 `meshlinkd`）。
+[[bin]]
+name = "meshlink"
+path = "src/main.rs"
+
+[dependencies]
+meshlink-core.workspace = true
+clap.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true

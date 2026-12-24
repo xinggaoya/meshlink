@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- targetSdk 34+ 要求：前台服务必须声明类型，specialUse 对应 VpnService 这种
+         没有专门类别的场景 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application>
+
+        <!-- 注意：这里的类名必须写全名。用「.MeshVpnService」会按 app 的包名
+             （cn.meshlink.android）解析，合并进 app manifest 后就找不到类了。 -->
+        <service
+            android:name="cn.meshlink.vpn.MeshVpnService"
+            android:exported="true"
+            android:foregroundServiceType="specialUse"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="meshlink 虚拟网卡（VpnService）" />
+        </service>
+
+        <!-- 调试用的独立授权入口 -->
+        <activity
+            android:name="cn.meshlink.vpn.MainActivity"
+            android:exported="true" />
+
+    </application>
+</manifest>

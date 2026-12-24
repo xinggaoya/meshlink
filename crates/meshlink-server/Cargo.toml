@@ -1,0 +1,38 @@
+[package]
+name = "meshlink-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "会合 + 中继服务器：节点配对、地址交换、UDP 中继兜底"
+
+# 说明：服务端**不依赖** meshlink-core。
+# 会合报文 v3 在这里自带一份编解码（见 src/proto.rs）：
+# 客户端与服务端是协议的两端，物理分开更不容易互相改坏，
+# 代价是两边各有一份实现，要靠 P1d 的真机联调保证逐字节一致。
+[dependencies]
+tokio.workspace = true
+clap.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+anyhow.workspace = true
+base64.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# 账号体系：账号存储（PBKDF2/HMAC 用 sha2+hmac 自己实现）、账号 API（TLS + HTTP）
+rustls.workspace = true
+rcgen.workspace = true
+sha2.workspace = true
+hmac.workspace = true
+rand.workspace = true
+hex.workspace = true
+# rustls 只提供阻塞接口，异步要用 tokio-rustls 包一层。
+# 它已经在 Cargo.lock 里（桌面端那套 hyper-rustls 带进来的），加进来不新增依赖树。
+# default-features = false：默认会带 aws-lc-rs，和上面的 ring 撞车
+# （rustls 认不出该用哪个加密后端，握手直接 panic）。
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"] }
+# 测试服务端要用临时目录放虚拟 IP 表
+tempfile.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

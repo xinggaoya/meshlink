@@ -1,0 +1,29 @@
+{
+  "name": "meshlink-android",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 1421 --strictPort",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@meshlink/ui": "workspace:*",
+    "@tauri-apps/api": "^2.9.0",
+    "naive-ui": "^2.41.0",
+    "pinia": "^3.0.0",
+    "vue": "^3.5.13",
+    "vue-router": "^4.5.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.9.0",
+    "@types/node": "^26.0.0",
+    "@vitejs/plugin-vue": "^6.0.0",
+    "typescript": "~6.0.0",
+    "unplugin-vue-components": "^32.0.0",
+    "vite": "^8.0.0",
+    "vue-tsc": "^3.0.0"
+  }
+}

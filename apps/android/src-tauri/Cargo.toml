@@ -1,0 +1,46 @@
+# **独立的 Cargo 工程**（不进根 workspace）：显式声明自己是 workspace 根，
+# 这样无论它在仓库的哪个位置（普通检出 / git worktree）都是独立构建的。
+[workspace]
+
+[package]
+name = "meshlink-android"
+version = "0.2.0"
+description = "meshlink 安卓客户端"
+# 安卓端是独立工程（不进根 workspace）：edition 单独跟到 2024，
+# 不受根 workspace 的 rust-version 约束
+edition = "2024"
+
+[lib]
+# `_lib` 后缀是为了让库名唯一：二进制名和库名同名会冲突（cargo issue #8519）
+name = "meshlink_android_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# 本地移动插件：VpnService 的 Kotlin 实现在 plugins/vpn/android 下
+vpn = { path = "plugins/vpn" }
+# 本地移动插件：起系统 APK 安装界面的 Kotlin 实现在 plugins/installer/android 下
+installer = { path = "plugins/installer" }
+# 内嵌守护逻辑：安卓端没有守护进程，链路层（link::Manager）与 IP 泵（mesh::Mesh）
+# 直接跑在本进程里；`tun` feature 用来接管 VpnService 给的 TUN fd。
+meshlink-core = { path = "../../../crates/meshlink-core", features = ["tun"] }
+# 串流远程桌面要 `AsyncWriteExt`（写帧）。
+# `fs`：自动更新要往应用私有目录里写下载好的 APK。
+tokio = { version = "1", features = ["time", "sync", "rt", "macros", "io-util", "fs"] }
+# 串流远程桌面：QUIC 流的读写半部（安卓端在进程内持有链路层，直接开流）。
+quinn = "0.11"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# 发布版优化：体积小、启动快
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

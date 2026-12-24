@@ -1,0 +1,162 @@
+/*
+ * 设计令牌（唯一来源）。
+ *
+ * 采用克制、高对比度的现代极简基础设施面板配色与间距体系：
+ * - 浅色模式：冷灰画布 + 纯白卡片 + 细描边分隔
+ * - 深色模式：深曜石底色 + 炭灰卡片 + 微亮轮廓
+ *
+ * 所有 `--ml-color-*` 变量在浅色与深色块内均使用纯十六进制色值，
+ * 以确保可被对比度校验脚本静态解析且全部满足 WCAG AA (≥ 4.5:1)。
+ */
+
+:root {
+  /* ---------------------------------------------------------------- */
+  /* 颜色                                                               */
+  /* ---------------------------------------------------------------- */
+
+  --ml-color-bg: #f5f7fb;
+  --ml-color-surface: #ffffff;
+  --ml-color-surface-sunken: #edf1f7;
+  --ml-color-surface-elevated: #f8fafd;
+  --ml-color-border: #e2e8f0;
+  --ml-color-border-strong: #cbd5e1;
+
+  --ml-color-text: #0f172a;
+  --ml-color-text-muted: #475569;
+  --ml-color-text-subtle: #64748b;
+  --ml-color-text-inverse: #ffffff;
+
+  --ml-color-primary: #2563eb;
+  --ml-color-primary-hover: #1d4ed8;
+  --ml-color-primary-press: #1e40af;
+  --ml-color-primary-strong: #1d4ed8;
+  --ml-color-primary-soft: #eff6ff;
+
+  --ml-color-success: #15803d;
+  --ml-color-success-soft: #ecfdf3;
+  --ml-color-warning: #b45309;
+  --ml-color-warning-soft: #fffbeb;
+  --ml-color-danger: #b91c1c;
+  --ml-color-danger-soft: #fef2f2;
+  --ml-color-info: #0369a1;
+  --ml-color-info-soft: #f0f9ff;
+
+  /* ---------------------------------------------------------------- */
+  /* 圆角                                                               */
+  /* ---------------------------------------------------------------- */
+
+  --ml-radius-xs: 6px;
+  --ml-radius-sm: 10px;
+  --ml-radius-md: 14px;
+  --ml-radius-lg: 18px;
+  --ml-radius-pill: 999px;
+
+  /* ---------------------------------------------------------------- */
+  /* 间距（4px 基准节奏）                                               */
+  /* ---------------------------------------------------------------- */
+
+  --ml-space-1: 4px;
+  --ml-space-2: 8px;
+  --ml-space-3: 12px;
+  --ml-space-4: 16px;
+  --ml-space-5: 20px;
+  --ml-space-6: 24px;
+  --ml-space-8: 32px;
+
+  /* ---------------------------------------------------------------- */
+  /* 阴影（克制，依赖描边建立边界，浮层保留微弱纵深）                    */
+  /* ---------------------------------------------------------------- */
+
+  --ml-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
+  --ml-shadow-float: 0 10px 30px rgba(15, 23, 42, 0.12);
+  --ml-shadow-nav: 0 -1px 0 var(--ml-color-border);
+
+  /* ---------------------------------------------------------------- */
+  /* 字体                                                               */
+  /* ---------------------------------------------------------------- */
+
+  --ml-font-sans:
+    'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei',
+    'Helvetica Neue', Arial, sans-serif;
+  --ml-font-mono: 'JetBrains Mono', 'SF Mono', Menlo, Consolas, 'Courier New', monospace;
+
+  --ml-size-title: 22px;
+  --ml-size-section: 14px;
+  --ml-size-item: 15px;
+  --ml-size-lg: 20px;
+  --ml-size-body: 14px;
+  --ml-size-caption: 12px;
+
+  --ml-weight-regular: 400;
+  --ml-weight-medium: 500;
+  --ml-weight-semibold: 600;
+  --ml-weight-bold: 700;
+
+  /* ---------------------------------------------------------------- */
+  /* 布局                                                               */
+  /* ---------------------------------------------------------------- */
+
+  --ml-layout-header: 56px;
+  --ml-layout-tabbar: 60px;
+  --ml-layout-rail: 240px;
+  --ml-layout-content-max: 1180px;
+  --ml-layout-gutter: 16px;
+
+  /* ---------------------------------------------------------------- */
+  /* 动效                                                               */
+  /* ---------------------------------------------------------------- */
+
+  --ml-duration-fast: 120ms;
+  --ml-duration-base: 180ms;
+  --ml-ease: cubic-bezier(0.2, 0, 0.2, 1);
+}
+
+/*
+ * 深色主题：仅覆盖颜色与阴影，保持排版、间距与动效完全一致。
+ */
+[data-theme='dark'] {
+  --ml-color-bg: #0b0f17;
+  --ml-color-surface: #131924;
+  --ml-color-surface-sunken: #0e131c;
+  --ml-color-surface-elevated: #1a2232;
+  --ml-color-border: #222c3c;
+  --ml-color-border-strong: #334155;
+
+  --ml-color-text: #f1f5f9;
+  --ml-color-text-muted: #94a3b8;
+  --ml-color-text-subtle: #7c8ba1;
+  --ml-color-text-inverse: #0b0f17;
+
+  --ml-color-primary: #60a5fa;
+  --ml-color-primary-hover: #93c5fd;
+  --ml-color-primary-press: #3b82f6;
+  --ml-color-primary-strong: #93c5fd;
+  --ml-color-primary-soft: #172554;
+
+  --ml-color-success: #4ade80;
+  --ml-color-success-soft: #0f291e;
+  --ml-color-warning: #fbbf24;
+  --ml-color-warning-soft: #2d210b;
+  --ml-color-danger: #f87171;
+  --ml-color-danger-soft: #311419;
+  --ml-color-info: #38bdf8;
+  --ml-color-info-soft: #0f2438;
+
+  --ml-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 6px 20px rgba(0, 0, 0, 0.25);
+  --ml-shadow-float: 0 12px 36px rgba(0, 0, 0, 0.55);
+  --ml-shadow-nav: 0 -1px 0 var(--ml-color-border);
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --ml-layout-gutter: 24px;
+    --ml-size-title: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ml-duration-fast: 0ms;
+    --ml-duration-base: 0ms;
+  }
+}

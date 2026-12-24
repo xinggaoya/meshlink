@@ -1,0 +1,32 @@
+[Unit]
+Description=meshlink P2P rendezvous + relay server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# 会合端口 7000/7002；中继端口组 7001 + 7011-7017（每个节点的不同链路用不同端口）；
+# --data-dir 放虚拟 IP 表（vip.json），服务器重启后节点的虚拟 IP 不变。
+#
+# **--public / --public-ip 要改成你自己的公网 IP**（下面是 RFC 5737 的文档地址
+# 203.0.113.1，只是占位符，不路由到任何地方）：
+#   * --public-ip 是客户端连会合端口用的地址；
+#   * 服务端靠 --public-ip 告诉客户端「我还有哪些端口」—— 客户端拿这些端口做 NAT 画像；
+#   * --public 是中继对外地址（客户端用它连中继）。
+# 不改的话，服务端能起来，但客户端连不上 / 拿不到 NAT 画像样本。
+#
+# 推荐用 scripts/deploy-server.sh 装（它会按你的 --public-ip 写好这一行）。
+ExecStart=/opt/meshlink-server/meshlink-server --listen 0.0.0.0:7000,0.0.0.0:7002 --relay 0.0.0.0:7001,0.0.0.0:7011,0.0.0.0:7012,0.0.0.0:7013,0.0.0.0:7014,0.0.0.0:7015,0.0.0.0:7016,0.0.0.0:7017 --public 203.0.113.1:7001 --public-ip 203.0.113.1 --data-dir /var/lib/meshlink
+Restart=always
+RestartSec=3
+LimitNOFILE=65535
+
+# 虚拟 IP 表的目录（systemd 建目录并把属主给服务用户）
+StateDirectory=meshlink
+
+# 只监听 UDP，不需要特权端口
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

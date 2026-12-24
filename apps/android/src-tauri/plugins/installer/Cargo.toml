@@ -1,0 +1,17 @@
+[package]
+name = "installer"
+version = "0.1.0"
+description = "meshlink 的安装器插件（安卓）：起系统的 APK 安装界面"
+edition = "2024"
+# Tauri 插件约定：links 必须设置，且要和包名一致。
+# tauri-build 会读 DEP_INSTALLER_ANDROID_LIBRARY_PATH，把这个插件的 Gradle 工程
+# 塞进生成的 tauri.settings.gradle 里。
+links = "installer"
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

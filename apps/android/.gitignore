@@ -1,0 +1,35 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Cargo / Rust
+src-tauri/target
+
+# Tauri 生成的 schema（capabilities 自动补全用）
+src-tauri/gen/schemas
+
+# 本地移动插件的 Gradle 构建产物与 tauri-api 副本
+src-tauri/plugins/vpn/android/build
+src-tauri/plugins/vpn/android/.tauri
+src-tauri/plugins/vpn/android/.gradle
+
+# 编辑器
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

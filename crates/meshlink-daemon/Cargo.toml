@@ -1,0 +1,73 @@
+[package]
+name = "meshlink-daemon"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "meshlink 守护进程：持有虚拟网卡与链路，对外暴露本机 NDJSON API"
+
+# 二进制叫 `meshlinkd`（客户端那个叫 `meshlink`）。
+[[bin]]
+name = "meshlinkd"
+path = "src/main.rs"
+
+# 真机验证安全桌面 helper 的本地管线（手动跑，需要管理员；见文件头注释）。
+[[example]]
+name = "secure_helper_harness"
+path = "examples/secure_helper_harness.rs"
+
+[dependencies]
+# 「tun」feature = 真虚拟网卡（Windows 用 WinTun）。守护进程是唯一要用它的人。
+meshlink-core = { workspace = true, features = ["tun"] }
+tokio.workspace = true
+clap.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+zip.workspace = true
+# 串流远程桌面：代开 QUIC 流（用 quinn 的读写半部）、生成一次性令牌。
+quinn.workspace = true
+rand.workspace = true
+hex.workspace = true
+# Web 控制台的帧端点要用 `axum::body::Bytes`（帧通道的类型）。
+axum.workspace = true
+
+# unix：数据目录的组权限（chown / chmod / getgrnam）。
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+# Windows 服务：把守护进程托管给 SCM（开机自启，替代计划任务）。
+# 只在 Windows 上编 —— 其它平台的 `service` 子命令直接报「不支持」。
+[target.'cfg(windows)'.dependencies]
+windows-service = "0.8"
+# 安全桌面 helper：SYSTEM token 改会话 → CreateProcessAsUser 到 Winlogon 桌面，
+# 外加命名管道、输入桌面探测、WTS 会话状态、进程枚举、输入注入。
+# **只在 `desktop/secure/` 子模块里用** —— 守护进程本体（链路层 / 隧道 / API）
+# 仍然一行 Windows API 都不碰。
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_System_Environment",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_StationsAndDesktops",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Pipes",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_WindowsProgramming",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_HiDpi",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Input_KeyboardAndMouse",
+] }
+
+[dev-dependencies]
+# 集成测试要拿临时目录
+tempfile.workspace = true

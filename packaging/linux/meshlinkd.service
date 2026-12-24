@@ -1,0 +1,99 @@
+# meshlink 守护进程（Linux / systemd）。
+#
+# 正常路径有两条：
+#   * 装 deb：postinst 直接把这份单元装到 /lib/systemd/system/（包文件，归 dpkg 管）；
+#   * 跑 `packaging/linux/install.sh` 或 `meshlinkd service install`：写到
+#     /etc/systemd/system/（优先级更高，可按实际安装路径改 ExecStart）。
+#     不写 /etc 覆盖时，systemd 用 deb 装在 /lib 的那份。
+#
+# 本文件是**唯一模板**：Rust 侧用 include_str! 引它，install.sh 也用它。
+#
+# 特权说明（为什么这么写）：
+#
+# * 守护进程要**建虚拟网卡**（/dev/net/tun，TUNSETIFF）与**改路由**（ip route add），
+#   这两件事都要 CAP_NET_ADMIN。这里用 AmbientCapabilities 把它加上，
+#   而不是让进程拿着「全量 root 能力」，再用 CapabilityBoundingSet 把能力集砍到只剩它。
+# * NoNewPrivileges=yes：进程不能再通过 setuid 之类的东西捞到更多能力。
+#   它跟 AmbientCapabilities 不冲突（ambient 能力在 exec 时就带着）。
+#
+# 踩过的坑（改这个单元前先看一眼）：
+#
+# * **不要**加 ProtectHome=true / ProtectSystem=strict。
+#   守护进程启动时会把 API 令牌**镜像**一份到「当前用户的非提权目录」
+#   （crates/meshlink-daemon/src/token.rs 的 install() 里是 `create_dir_all(user_dir)?`，
+#   失败会直接让守护进程起不来）。ProtectHome 把 $HOME 变只读 → 守护进程起不来；
+#   ProtectSystem=strict 同理。真要加固，得同时写
+#   ReadWritePaths=/var/lib/meshlink 和 ReadWritePaths=<$HOME>/.local/share/meshlink。
+# * Environment=HOME=/root 必须留着：$HOME 没值时守护进程会退回到**相对路径**
+#   "./.local/share/meshlink"（crates/meshlink-core/src/api/paths.rs 的
+#   platform_data_dir），令牌镜像的位置就飘了。写成绝对路径才固定。
+# * KillSignal=SIGINT：systemd 停服务时发 SIGINT，让守护进程走正常收摊流程
+#   （删主机路由、删网段路由、停泵、关网卡），退出码 0，systemd 也不会重启它。
+#   **注**：守护进程现在在 unix 上**同时**处理 SIGINT 与 SIGTERM
+#   （crates/meshlink-daemon/src/main.rs 的 wait_for_shutdown_signal()：
+#    tokio::signal::ctrl_c() 与 SignalKind::terminate() 汇到同一套清理），
+#   所以 systemd 默认发的 SIGTERM 现在也能正常收摊。
+#   这里仍显式写 SIGINT，是为了让「收摊流程」不依赖发行版对 KillSignal 的默认值，
+#   并且让退出码确定是 0（Restart=on-failure 不会把它再拉起来）。
+
+[Unit]
+Description=meshlink 守护进程（持有虚拟网卡与链路）
+Documentation=https://github.com/xinggaoya/meshlink
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/meshlinkd run --data-dir /var/lib/meshlink
+Restart=on-failure
+RestartSec=5
+
+# systemd 自动建 /var/lib/meshlink，不用手工 mkdir。
+# 目录里的文件（令牌 / 配置 / 日志）是这个单元里另一个组件管的事，见下面的 UMask。
+#
+# **StateDirectoryMode=0750**：目录不给「其它人」读。
+#
+# **注意（2026-11-30 真机踩坑）**：systemd 的 `StateDirectory=` 会在**每次启动**时
+# 把状态目录**递归 chown 回 `User=`/`Group=`** —— 安装脚本摆好的
+# 「meshlink 组可读」会被抹掉，桌面端就报「找不到本地 API 令牌文件」。
+# 所以属主交给 systemd（下面的 `Group=`），文件权限由守护进程自己摆
+# （crates/meshlink-daemon/src/access.rs）。
+StateDirectory=meshlink
+StateDirectoryMode=0750
+
+# 进程的**主组** = meshlink 组（普通用户组，安装脚本会建并把用户加进去）。
+#
+# **为什么是它**：
+# * systemd 拿 `Group=` 给状态目录 chown（root:root → root:meshlink）——
+#   守护进程自己**没有 CAP_CHOWN**（能力集被砍到只剩 CAP_NET_ADMIN），
+#   摆不了属主，只能靠 systemd。
+# * 守护进程新建的文件（令牌 / 日志 / 配置）自动就是 meshlink 组的东西。
+#
+# **组不存在时单元起不来**（systemd 报「Failed to determine group credentials」）：
+# 所以安装脚本要先建组；实在建不出来时安装脚本会把这一行注释掉
+# （那时普通用户用 CLI 得 sudo）。
+Group=meshlink
+
+# 建虚拟网卡（/dev/net/tun）+ 加路由都要 CAP_NET_ADMIN。
+AmbientCapabilities=CAP_NET_ADMIN
+# 能力集砍到只剩 CAP_NET_ADMIN：SETUID / SETGID / 别的都不要。
+CapabilityBoundingSet=CAP_NET_ADMIN
+# 不许再通过 setuid 之类的方式捞能力。
+NoNewPrivileges=yes
+
+# 令牌镜像目录固定在 /root/.local/share/meshlink（原因见文件头的说明）。
+Environment=HOME=/root
+
+# 新建文件的默认权限：0640（组可读、其它人不可读）。
+# 配合安装脚本建的 meshlink 组，普通用户能读令牌与日志（详见 packaging/README.md）。
+UMask=0027
+
+# systemd 停服务时发 SIGINT，让守护进程走正常收摊流程（删主机路由、关网卡）。
+KillSignal=SIGINT
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=meshlinkd
+
+[Install]
+WantedBy=multi-user.target

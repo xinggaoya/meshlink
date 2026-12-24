@@ -1,0 +1,7 @@
+target/
+.git/
+.gitignore
+scripts/remote.py
+scripts/natprobe.py
+*.md
+!README.md

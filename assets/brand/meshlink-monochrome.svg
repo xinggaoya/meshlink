@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  meshlink 标识（单色，黑色）。
+
+  **这份文件是生成的** —— 改标识请改 packages/ui/src/brand.ts，
+  然后跑 node assets/brand/generate.mjs。
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <g stroke="#000000" stroke-width="24" stroke-linecap="round" fill="#000000">
+    <path d="M256 256L256 138" stroke="#000000" fill="none" />
+    <path d="M256 256L148 332" stroke="#000000" fill="none" />
+    <path d="M256 256L364 332" stroke="#000000" fill="none" />
+    <circle cx="256" cy="256" r="50" fill="#000000" />
+    <circle cx="256" cy="138" r="36" fill="#000000" />
+    <circle cx="148" cy="332" r="36" fill="#000000" />
+    <circle cx="364" cy="332" r="36" fill="#000000" />
+  </g>
+</svg>

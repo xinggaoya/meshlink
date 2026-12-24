@@ -1,0 +1,58 @@
+# meshlink-server：会合 + 中继服务器。
+#
+#   cp scripts/docker.env.example .env      # 填上你自己的公网 IP
+#   docker compose up -d --build             # 构建并启动
+#   docker compose logs -f meshlink-server   # 看日志
+#
+# 用 host 网络而不是端口映射：UDP 的回程地址在 NAT 后面很容易被
+# Docker 的 DNAT 改写，导致两端看到彼此的地址不对；host 网络直接用宿主机协议栈，最干净。
+#
+# **公网 IP 从环境变量来**（MESHLINK_PUBLIC_IP）：
+#   * 仓库里**不写死**任何人的公网 IP —— 照抄别人的地址，服务端就会把
+#     客户端指向别人的服务器；
+#   * compose 用 `${MESHLINK_PUBLIC_IP:?说明}`：没填就直接报错退出，
+#     不会「起来了但地址是错的」；
+#   * 环境变量可以放在 .env（compose 自动读）或命令行：
+#     MESHLINK_PUBLIC_IP=203.0.113.10 docker compose up -d
+
+services:
+  meshlink-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: meshlink-server:latest
+    container_name: meshlink-server
+    network_mode: host
+    restart: unless-stopped
+    command:
+      - "--listen"
+      - "0.0.0.0:7000,0.0.0.0:7002"
+      # 中继端口组：房间里节点两两成链路，每个节点的不同链路用不同端口
+      # （7001 + 7011-7017 共 8 个，够 8 台设备满 mesh）。
+      - "--relay"
+      - "0.0.0.0:7001,0.0.0.0:7011,0.0.0.0:7012,0.0.0.0:7013,0.0.0.0:7014,0.0.0.0:7015,0.0.0.0:7016,0.0.0.0:7017"
+      # 中继对外地址：客户端用它连中继。IP 与 --public-ip 一致。
+      - "--public"
+      - "${MESHLINK_PUBLIC_IP:?请在 .env 里填 MESHLINK_PUBLIC_IP（服务端自己的公网 IP）}:7001"
+      # 本机公网 IP：会合端口监听在 0.0.0.0 上，客户端要用公网 IP 连；
+      # 服务器也靠它告诉客户端「我还有哪些端口」——客户端拿这些端口做 NAT 画像。
+      - "--public-ip"
+      - "${MESHLINK_PUBLIC_IP:?请在 .env 里填 MESHLINK_PUBLIC_IP（服务端自己的公网 IP）}"
+      # 虚拟 IP 表（(房间, 节点 id) → IP）持久化在这里：服务器重启后 IP 不变。
+      - "--data-dir"
+      - "/var/lib/meshlink"
+      # 账号 API（TLS）：注册 / 登录 / 设备列表。客户端默认连这个端口。
+      - "--api-listen"
+      - "0.0.0.0:8443"
+    volumes:
+      # 虚拟 IP 表（vip.json）。服务端启动时会自己 create_dir_all 这个目录，
+      # 目录不存在不会起不来；但 bind mount 的属主是**宿主机**说了算：
+      # ./data 要是 root 的，容器里的 meshlink 用户写不进去，
+      # 表就落不了盘（服务端照常跑，只是 IP 重启后会变，日志里会打出路径 + errno）。
+      # 修法：在宿主机上把 ./data 的属主改成容器里 meshlink 用户的 uid。
+      - ./data:/var/lib/meshlink
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

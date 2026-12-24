@@ -1,0 +1,84 @@
+#!/bin/sh
+#
+# meshlink 的 deb 安装后脚本（由 Tauri 的 bundle.linux.deb.postInstallScript 引用）。
+#
+# **为什么需要它**：deb 里只把文件解包是不够的 ——
+# 桌面端连的是本机 systemd 服务 `meshlinkd`，服务没装/没起，
+# 界面就会报「没找到守护进程服务（meshlinkd）」。
+# 这个脚本负责把「装文件」补成「装好了就能用」：
+#
+#   1. 建 meshlink 组（单元里的 Group=meshlink 要求组存在，
+#      否则 systemd 报 Failed to determine group credentials，服务起不来）；
+#   2. daemon-reload + 开机自启 + 立刻启动；
+#   3. 给本机交互式用户写一份令牌镜像
+#      （桌面端在自己的家目录里找令牌，见 crates/meshlink-daemon/src/mirror.rs）。
+#
+# **不要改成 set -e 之外的「失败就中止安装」**：
+# 服务起不来（比如 /dev/net/tun 不在、容器里没有 systemd）时，
+# 包本身仍然应该装好 —— 用户能看到文件、能排障，而不是 dpkg 留个半装状态。
+# 所以这里所有「运行时」动作都只告警，不返回非零。
+#
+set -e
+
+UNIT="meshlinkd.service"
+BIN="/usr/bin/meshlinkd"
+DATA_DIR="/var/lib/meshlink"
+GROUP="meshlink"
+
+log() { printf '[meshlink] %s\n' "$*"; }
+warn() { printf '[meshlink] 警告：%s\n' "$*" >&2; }
+
+# ------------------------------------------------------------------ #
+# 1. meshlink 组
+# ------------------------------------------------------------------ #
+
+if ! getent group "${GROUP}" >/dev/null 2>&1; then
+	if command -v groupadd >/dev/null 2>&1; then
+		groupadd --system "${GROUP}" 2>/dev/null || true
+	elif command -v addgroup >/dev/null 2>&1; then
+		addgroup --system "${GROUP}" 2>/dev/null || true
+	fi
+fi
+
+if getent group "${GROUP}" >/dev/null 2>&1; then
+	log "meshlink 组已就绪"
+else
+	warn "建不出 ${GROUP} 组：服务单元里的 Group=${GROUP} 会让它起不来"
+	warn "装完后手工执行：sudo groupadd --system ${GROUP} && sudo systemctl restart ${UNIT}"
+fi
+
+# ------------------------------------------------------------------ #
+# 2. systemd：重载 + 开机自启 + 立刻启动
+# ------------------------------------------------------------------ #
+
+if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+	log "重载 systemd 并启动 ${UNIT}"
+	systemctl daemon-reload >/dev/null 2>&1 || warn "systemctl daemon-reload 失败"
+	systemctl enable "${UNIT}" >/dev/null 2>&1 || warn "systemctl enable ${UNIT} 失败"
+	# restart：升级时把还在跑的老进程换成新二进制；首次安装等价于 start。
+	if ! systemctl restart "${UNIT}"; then
+		warn "systemctl restart ${UNIT} 失败（看 journalctl -u ${UNIT} -e）"
+	fi
+else
+	warn "这台机器没有运行中的 systemd，跳过服务启动（容器 / WSL / chroot 常见）"
+	warn "装完后手工执行：sudo systemctl enable --now ${UNIT}"
+fi
+
+# ------------------------------------------------------------------ #
+# 3. 令牌镜像（桌面端 / CLI 在自己的家目录里找令牌）
+# ------------------------------------------------------------------ #
+
+# 守护进程第一次启动时才生成令牌；等一小会儿再写镜像，
+# 免得 mirror 抢在令牌文件之前、白跑一次。
+i=0
+while [ "${i}" -lt 40 ] && [ ! -s "${DATA_DIR}/api-token" ]; do
+	sleep 0.25 2>/dev/null || sleep 1
+	i=$((i + 1))
+done
+
+if [ -x "${BIN}" ]; then
+	"${BIN}" mirror --data-dir "${DATA_DIR}" >/dev/null 2>&1 ||
+		warn "写令牌镜像失败（守护进程启动后会自动重试；桌面端可能稍晚才能连上）"
+fi
+
+exit 0

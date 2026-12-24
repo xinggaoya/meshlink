@@ -1,0 +1,20 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": ["deb", "appimage"],
+    "resources": [],
+    "linux": {
+      "deb": {
+        "depends": ["iproute2"],
+        "recommends": ["iptables"],
+        "files": {
+          "/usr/bin/meshlinkd": "resources/meshlinkd",
+          "/lib/systemd/system/meshlinkd.service": "../../../packaging/linux/meshlinkd.service"
+        },
+        "postInstallScript": "../../../packaging/linux/deb/postinst",
+        "preRemoveScript": "../../../packaging/linux/deb/prerm",
+        "postRemoveScript": "../../../packaging/linux/deb/postrm"
+      }
+    }
+  }
+}

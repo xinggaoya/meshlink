@@ -1,0 +1,14 @@
+{
+  "name": "meshlink-workspace",
+  "private": true,
+  "packageManager": "pnpm@12.21.0",
+  "scripts": {
+    "dev": "pnpm --filter ./apps/desktop dev",
+    "build": "pnpm --filter ./apps/desktop build",
+    "build:desktop": "pnpm --filter ./apps/desktop build",
+    "build:web": "pnpm --filter @meshlink/web build",
+    "dev:web": "pnpm --filter @meshlink/web dev",
+    "test": "pnpm --filter ./apps/desktop --filter @meshlink/ui --filter @meshlink/web test",
+    "tauri": "pnpm --filter ./apps/desktop tauri"
+  }
+}

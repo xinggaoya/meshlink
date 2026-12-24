@@ -1,0 +1,8 @@
+{
+  "_comment": "tauri icon 的清单：安卓用「纯色背景 + 前景图形」的自适应图标，桌面端用方形磁贴。",
+  "default": "meshlink-icon.svg",
+  "bg_color": "#1b47c4",
+  "android_fg": "meshlink-mark.svg",
+  "android_fg_scale": 100,
+  "android_monochrome": "meshlink-monochrome.svg"
+}

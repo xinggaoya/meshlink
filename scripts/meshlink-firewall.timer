@@ -1,0 +1,10 @@
+[Unit]
+Description=定时补回 meshlink 的防火墙放行规则（1Panel 改防火墙时可能被冲掉）
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

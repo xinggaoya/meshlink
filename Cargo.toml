@@ -1,0 +1,74 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/meshlink-core",
+    "crates/meshlink-cli",
+    "crates/meshlink-server",
+    "crates/meshlink-daemon",
+]
+# 桌面端与安卓端是独立的 Tauri 工程（各自带前端构建与独立 lockfile）：
+# 依赖树和发布节奏都不同，并进这个工作区会把 CI 拖慢。
+exclude = ["apps/desktop", "apps/android"]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+repository = "https://github.com/xinggaoya/meshlink"
+
+[workspace.dependencies]
+meshlink-core = { path = "crates/meshlink-core" }
+
+tokio = { version = "1", features = ["full"] }
+quinn = "0.11"
+# 必须与 quinn 内部使用的 quinn-udp 同版本：Transmit / RecvMeta 是同一 crate 的类型
+quinn-udp = "0.5"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# 账号 API 的证书校验兜底：系统信任库（Windows / 安卓都有）。
+# 用途是「CA 证书续期后指纹变了」时仍能连上（自建服务器的自签证书靠指纹认）。
+rustls-platform-verifier = "0.7"
+rcgen = "0.14"
+
+hmac = "0.12"
+sha2 = "0.10"
+rand = "0.8"
+hex = "0.4"
+
+clap = { version = "4", features = ["derive"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+thiserror = "2"
+anyhow = "1"
+if-addrs = "0.13"
+
+base64 = "0.22"
+
+# unix 上的组 / 权限（数据目录的组可读：chown / chmod / getgrnam）
+libc = "0.2"
+
+# Web 控制台（守护进程内置的 HTTP 界面）：
+# axum 做路由与 SSE，tower-http 做静态资源，tokio-stream 把 mpsc 通道变成事件流。
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+tower-http = { version = "0.6", features = ["fs"] }
+tower = { version = "0.5", features = ["util"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+
+# 支持包（zip）：纯 Rust，无 C 依赖，跨平台（Windows / Linux / macOS / 安卓）。
+zip = "7.3"
+
+# 自动更新：拉版本清单与安装包。
+# 只用 rustls —— webpki-roots 捆一份 Mozilla 根证书，四个平台行为一致，
+# 不碰系统证书库；provider 是 ring（没有 aws-lc-rs，不用额外 C 工具链）。
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+async-trait = "0.1"
+# 异步流（自动更新下载安装包时按块读响应体）。
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+tempfile = "3"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true

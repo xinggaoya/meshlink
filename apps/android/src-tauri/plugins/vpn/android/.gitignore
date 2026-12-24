@@ -1,0 +1,4 @@
+# tauri-plugin 的 build.rs 会把 tauri-api 拷到这里（构建产物，不入库）
+.tauri/
+build/
+.gradle/

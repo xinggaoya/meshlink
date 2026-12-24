@@ -1,0 +1,11 @@
+packages:
+  - apps/*
+  - packages/*
+
+# pnpm 12 默认不跑依赖的安装脚本（供应链安全），并且会把「被忽略的构建脚本」
+# 当成错误（ERR_PNPM_IGNORED_BUILDS），`pnpm install` 直接非零退出。
+# esbuild 的 postinstall 是必需的：不跑它，vite/vitest 拿不到平台二进制，构建直接失败。
+# 这里显式放行，避免开发机和 CI 都卡住。设置只能写在 pnpm-workspace.yaml
+# （pnpm 12 不再读 package.json 里的 pnpm 字段）。
+allowBuilds:
+  esbuild: true

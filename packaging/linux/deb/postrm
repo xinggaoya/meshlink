@@ -1,0 +1,33 @@
+#!/bin/sh
+#
+# meshlink 的 deb 卸载后脚本（由 Tauri 的 bundle.linux.deb.postRemoveScript 引用）。
+#
+# 普通卸载（remove）：只让 systemd 忘掉单元，**保留数据目录**
+#   （节点身份、账号凭据都在 /var/lib/meshlink，重装后还能用）。
+# 彻底删除（purge）：连数据目录与 meshlink 组一起清掉。
+#
+set -e
+
+UNIT="meshlinkd.service"
+DATA_DIR="/var/lib/meshlink"
+GROUP="meshlink"
+
+if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+	systemctl daemon-reload >/dev/null 2>&1 || true
+	# 之前反复起失败留下的 failed 状态也清掉。
+	systemctl reset-failed "${UNIT}" >/dev/null 2>&1 || true
+fi
+
+case "$1" in
+purge)
+	if [ -d "${DATA_DIR}" ]; then
+		echo "[meshlink] 删除数据目录 ${DATA_DIR}"
+		rm -rf "${DATA_DIR}"
+	fi
+	if getent group "${GROUP}" >/dev/null 2>&1; then
+		groupdel "${GROUP}" 2>/dev/null || delgroup "${GROUP}" 2>/dev/null || true
+	fi
+	;;
+esac
+
+exit 0

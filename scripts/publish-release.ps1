@@ -1,14 +1,14 @@
 <#
 .SYNOPSIS
-	发版：核对版本号 → 打 tag → 让构建仓库出包 → 等结果。
+	发版：核对版本号 → 打 tag → 触发本仓库的发版 workflow → 等结果。
 
 .DESCRIPTION
-	产物构建在构建仓库 xinggaoya/meshlink-build 里做。这个脚本是「发布机」：
+	产物构建在本仓库的 `.github/workflows/build-release.yml` 里做。这个脚本是「发布机」：
 
 	1. 核对版本号（散在 6 处，`scripts/check-version.ps1` 盯着）；
 	2. 确认工作区干净、分支已推上去；
 	3. 打 tag（`v<版本号>`）并推上去；
-	4. 在构建仓库里触发 `build-release.yml`；
+	4. 在本仓库里触发 `build-release.yml`；
 	5. 等结果，报告 Release 的地址。
 
 	用法：
@@ -89,8 +89,8 @@ if (-not $NoTag) {
     }
 }
 
-# ── 触发公开仓库的构建 ─────────────────────────────────────────
-Write-Host '==> 让公开构建仓库出包' -ForegroundColor Cyan
+# ── 触发本仓库的发版构建 ───────────────────────────────────────
+Write-Host '==> 触发本仓库出包' -ForegroundColor Cyan
 $runId = Start-RemoteWorkflow -Workflow 'build-release.yml' -Inputs @{
     ref     = $tag
     version = $Version
@@ -106,7 +106,7 @@ if ($run.conclusion -ne 'success') {
     exit 1
 }
 
-$releaseUrl = "https://github.com/$(Get-MeshlinkBuildRepo)/releases/tag/$tag"
+$releaseUrl = "https://github.com/$(Get-MeshlinkRepo)/releases/tag/$tag"
 Write-Host ''
 Write-Host "发布完成：$releaseUrl" -ForegroundColor Green
 Write-Host '客户端的自动更新从这里的 manifest.json 取版本信息。' -ForegroundColor DarkGray

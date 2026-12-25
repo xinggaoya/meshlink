@@ -332,11 +332,10 @@ docs/                 架构 / 部署 / 交接
 * **自动更新**：桌面端与安卓端启动后**静默**查一次版本，有新版就下载，
   下载完在「我的」页给一个「安装」入口 —— **用户在系统安装器里点下一步**
   （不做静默替换、不做代码签名，校验只做 sha256）。
-  版本清单在公开构建仓库的 Release 里（`manifest.json`），
+  版本清单在本仓库的 Release 里（`manifest.json`），
   逻辑在 `crates/meshlink-core/src/updater.rs`；
-* **构建仓库**：产物与质量门都在独立仓库
-  [`xinggaoya/meshlink-build`](https://github.com/xinggaoya/meshlink-build) 跑 ——
-  那边**只有 workflow、没有源码**，Release 里放安装包与版本清单。
+* **自动化构建与发版**：质量门与产物构建都在本仓库的 `.github/workflows/`
+  （`ci.yml` / `build-release.yml`），安装包与版本清单发在本仓库的 Release 里。
 
 **还没做**（不要当成已有功能）：
 
@@ -345,7 +344,7 @@ docs/                 架构 / 部署 / 交接
 | ~~IP 分片与 PMTUD~~ **已做 PMTUD**（2026-11-26）：超过路径 MTU 的包丢掉时回 ICMP「需要分片」，源主机据此重新分片；**没做**的是在 mesh 层自己分片（没必要——协议栈会分） | `crates/meshlink-core/src/mesh/ip.rs` |
 | **桌面端 GUI 的开机自启**：**已做**（2026-12-01，官方 `tauri-plugin-autostart`，入口在「我的 → 开机自启」，默认关），但**真机没验过**（Windows 的注册表项 / macOS 的 LaunchAgent / Linux 的 `.desktop` 都要在真机上确认；注销重登后「只进托盘不弹窗」也没验） | `apps/desktop/src-tauri/src/autostart.rs` |
 | **Windows / macOS 桌面端安装包还没有在真机上装过**：发版流水线只保证 `meshlinkd.exe` 与 `wintun.dll` 进了包，开机自启要真机验。**Linux deb 已在真机验过**（2026-11-30：`/usr/bin/meshlinkd` + systemd 单元 + `postinst`，装完服务自启、桌面端能连上） | `apps/desktop/src-tauri/windows/hooks.nsh` · `packaging/linux/deb/` |
-| ~~桌面端 mac / linux 打包~~ **能出包了**（2026-11-29）：流水线在构建仓库 `xinggaoya/meshlink-build`，**Windows / macOS / Linux 三个平台的安装包 + 安卓 APK 都在 CI 里出**（构建仓库的 Release 里）。**2026-11-29 补**：三个平台的桌面端代码**从来没被编过**（门禁没跑过），搬过去第一次真编就炸了一堆 —— 已修（core-graphics / x11rb 的 API 版本、平台专属依赖、死代码）。**2026-11-30 补**：Linux 上「守护进程装成 systemd 服务 + 桌面端连上」已在真机（Debian）跑通（见 `docs/HANDOFF.md` §4.5·七）。**Linux deb 安装包本身也已在 Ubuntu 26.10 真机装过**：`/usr/bin/meshlinkd` + `/lib/systemd/system/meshlinkd.service` + 维护者脚本随包安装，装完服务自启、桌面端能连上。⚠️ **AppImage 还没验**（它不装服务，要先有守护进程），macOS 的包**未签名** | `apps/desktop/src-tauri/tauri.conf.json` |
+| ~~桌面端 mac / linux 打包~~ **能出包了**（2026-11-29）：流水线在本仓库的 `.github/workflows/`，**Windows / macOS / Linux 三个平台的安装包 + 安卓 APK 都在 CI 里出**（本仓库的 Release 里）。**2026-11-29 补**：三个平台的桌面端代码**从来没被编过**（门禁没跑过），搬过去第一次真编就炸了一堆 —— 已修（core-graphics / x11rb 的 API 版本、平台专属依赖、死代码）。**2026-11-30 补**：Linux 上「守护进程装成 systemd 服务 + 桌面端连上」已在真机（Debian）跑通（见 `docs/HANDOFF.md` §4.5·七）。**Linux deb 安装包本身也已在 Ubuntu 26.10 真机装过**：`/usr/bin/meshlinkd` + `/lib/systemd/system/meshlinkd.service` + 维护者脚本随包安装，装完服务自启、桌面端能连上。⚠️ **AppImage 还没验**（它不装服务，要先有守护进程），macOS 的包**未签名** | `apps/desktop/src-tauri/tauri.conf.json` |
 | macOS 上**发往本机协议栈**的虚拟网段流量（文件共享等）仍要手工放行（pf 规则；打洞那部分已用应用程序防火墙自动放行） | `crates/meshlink-core/src/firewall/macos.rs` |
 | **两端都是对称 NAT 时，直连建不起来**（**NAT 的限制，不是程序的 bug**）：换目的地就换映射端口 ⇒ 回包从别的端口来 ⇒ 被 NAT 丢掉。已做端口预测 + 池式打洞（提高概率），体检里也有「NAT 画像」一项说清楚。**协议层面改不了**（WebRTC 也一样：严格对称 NAT 只能用 TURN 中继） | `crates/meshlink-core/src/link/punch/` |
 | **IPv6 直连只验过「同一网段」**：2026-11-30 在真机上验通了同一 `/64` 里的 IPv6 直连（**2026-11-30 修完两个路由 bug 之后**，见 `docs/HANDOFF.md` §4.5·八）。**还没验**：不同运营商之间的 IPv6 互通（例：电信 IPv6 → 移动 IPv6 不通）—— 这类不通是网络侧的事，不是程序能绕的 | `docs/HANDOFF.md` §4.5·八 |
@@ -417,20 +416,19 @@ powershell -ExecutionPolicy Bypass -File scripts/smoke-test.ps1
 
 ### 质量门与发版
 
-本仓库没有 `.github/workflows`；门禁与产物构建都在构建仓库
-[`xinggaoya/meshlink-build`](https://github.com/xinggaoya/meshlink-build)
-（那边只有 workflow、没有源码）：
+质量门（`ci.yml`）与产物构建（`build-release.yml`）都在本仓库的 `.github/workflows/`；
+push / PR 会自动跑 `ci.yml`：
 
 ```powershell
 # 跑一遍质量门（fmt / clippy / test 三平台 + 前端）
 pwsh scripts/ci.ps1
 
-# 发版：核对版本号 → 打 tag → 让公开仓库出包 → 等结果
+# 发版：核对版本号 → 打 tag → 让本仓库出包 → 等结果
 pwsh scripts/publish-release.ps1
 ```
 
 产物（Windows NSIS / macOS dmg / Linux deb + AppImage / 安卓 APK）与版本清单
-`manifest.json` 都发在公开仓库的 Release 里 —— 客户端的自动更新从那儿取。
+`manifest.json` 都发在本仓库的 Release 里 —— 客户端的自动更新从那儿取。
 
 ---
 

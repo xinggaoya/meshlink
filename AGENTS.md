@@ -58,14 +58,14 @@ node apps/desktop/scripts/prepare-resources.mjs # 编译守护进程并复制进
   脚本还会校验二进制不比源码旧，旧了直接拒绝打包。
   （真机踩过：打包带了旧服务端，串流会话报 `unknown variant 'desktop_session_open'`。）
 
-## 质量门与发版（本仓库没有 .github/workflows）
+## 质量门与发版（.github/workflows）
 
-本仓库没有 `.github/workflows`，门禁与产物构建都跑在构建仓库 [`xinggaoya/meshlink-build`](https://github.com/xinggaoya/meshlink-build)（那边只有 workflow，检出本仓库源码后构建）：
+质量门（`ci.yml`）与产物构建（`build-release.yml`）都在本仓库的 `.github/workflows/`（push / PR 自动跑 `ci.yml`）：
 
 ```bash
-pwsh scripts/ci.ps1                 # 触发构建仓库的 ci.yml 并等结果（需 gh + gh auth login）
+pwsh scripts/ci.ps1                 # 手动触发 ci.yml 并等结果（需 gh + gh auth login）
 pwsh scripts/ci.ps1 -Ref main       # 验某个 ref
-pwsh scripts/publish-release.ps1    # 发版：核对版本号 → 打 tag → 让构建仓库出包
+pwsh scripts/publish-release.ps1    # 发版：核对版本号 → 打 tag → 让本仓库出包
 ```
 
 - `scripts/ci.ps1` 要求**工作区干净**（门禁验的是推上去的代码），本地没提交就先提交。
@@ -196,10 +196,10 @@ assets/                 品牌资源
 - **设备靠账号进组，不靠房间口令**（房间口令模式已下线）：组号由 `derive_room_id(room_key, account_id | network_id)` 推导 —— 个人网络按账号派生，共享网络按网络派生；登录默认进个人网络，共享网络要显式切进去。
 - **改 `crates/meshlink-core/src/link/` 之前，先读完 `docs/HANDOFF.md` §4.5**（NAT 画像保鲜、中继端口回收、地址翻译两端都做、备用通道不能关、改写只能按链路等，都是真机踩出来的坑）。
 - **不要把未完成功能当成已有**：README 的「还没做」表格与 `docs/HANDOFF.md` §2 是权威清单（iOS、macOS 免 root、Web 控制台的公网访问、Windows / macOS 安装包的真机验收等）。改动后同步更新这两处。
-- **安全**：不要把服务器凭据、令牌、口令、私钥写进仓库或文档；WinTun 是**单独授权**的预编译二进制，分发必须原样附带官方 `LICENSE.txt`（见 `docs/deploy.md`）。提权判定不能只看「用户是不是管理员」。Web 控制台的令牌走 URL 查询参数、只监听回环，**别在共享机器上开着它**；构建仓库直接检出公开源码，不需要额外令牌。
+- **安全**：不要把服务器凭据、令牌、口令、私钥写进仓库或文档；WinTun 是**单独授权**的预编译二进制，分发必须原样附带官方 `LICENSE.txt`（见 `docs/deploy.md`）。提权判定不能只看「用户是不是管理员」。Web 控制台的令牌走 URL 查询参数、只监听回环，**别在共享机器上开着它**；构建与发版 workflow 在本仓库，不需要额外令牌。
 - **协议常量不要随手改**：ALPN `meshlink/3`、虚拟网段 `100.66.0.0/16`、本地 API 默认端口 `47832`、Web 控制台默认端口 `47831`、令牌文件名 `api-token`、会话端口组（7001 + 7011–7017）都有既定语义。
 - **跨平台要留实现位**：三平台的 TUN / 路由 / 防火墙 / 服务托管都已有实现（`tun/`、`router/`、`firewall/`、`service/`），BSD 之类的平台才走降级分支。新增平台能力时保持**可编译 + 行为降级而不是崩溃**；平台专属依赖只能出现在按平台门禁的模块里，并且尽量把「命令拼装 / 模板渲染 / 输出解析」做成**纯函数**（这样 Windows CI 上也能测）。
-- **CI 门禁在构建仓库**：本仓库没有 `.github/workflows`；`xinggaoya/meshlink-build` 那边跑 Rust 工作区（Windows / Linux / macOS，macOS 是**硬门禁**）+ `web`、`desktop-linux`、`desktop-macos` job。真机验收仍然优先 Windows（发版产物是 NSIS；Linux 的 deb 已真机验过，macOS 的包未签名、没在真机上装过）。
+- **CI 门禁在本仓库**：`.github/workflows/ci.yml` 跑 Rust 工作区（Windows / Linux / macOS，macOS 是**硬门禁**）+ 前端、桌面端（Windows / Linux / macOS）与安卓端 job；`build-release.yml` 负责发版。真机验收仍然优先 Windows（发版产物是 NSIS；Linux 的 deb 已真机验过，macOS 的包未签名、没在真机上装过）。
 - **pnpm 12 特性**：依赖的构建脚本放行只能写在 `pnpm-workspace.yaml` 的 `allowBuilds:`（pnpm 12 不再读 `package.json` 的 `pnpm` 字段）。
 - **前端 UI 约定**：移动优先设计，桌面端横向扩展同一套设计；沿用 Naive UI + `unplugin-vue-components` 自动导入 + Pinia store + vue-router；改动后保持移动端与桌面端两种布局都可用。设计 token 的唯一来源是 `packages/ui/src/styles/tokens.css`，产品名唯一来源是 `packages/ui/src/brand.ts`，图标走内联 SVG（**不引第三方图标库**），深色主题的关键颜色组合有单测钉住对比度。
 - **平台特有依赖与独立工程**：`apps/desktop/src-tauri` 与 `apps/android/src-tauri` 各自是独立的 Cargo 工程（自带 `[workspace]` 与 `Cargo.lock`，edition 2024），改公共 crate 的 API 后**两个都要单独编译验证**。

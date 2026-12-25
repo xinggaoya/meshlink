@@ -392,7 +392,7 @@ Windows 合成光标 ──┬──▶ CursorShape（低频，形状变了才�
 **前提与门槛**（必须在动工前解决，否则方案不可行）：
 
 1. **签名**：Windows 10 1607+ 强制驱动签名。IddCx 驱动要装到用户机器，需 WHQL 认证（微软认证，成本与周期以月计）或 EV 代码签名证书（每年续费）。开发期可用测试模式（`bcdedit /set testsigning on` + 自签），但目标机器需开测试模式并重启。
-2. **工具链**：需要 WDK + Visual Studio（C++ 驱动工程）。CI（`xinggaoya/meshlink-build`）需增加 Windows 驱动构建 job 与签名步骤。
+2. **工具链**：需要 WDK + Visual Studio（C++ 驱动工程）。CI（本仓库的 `.github/workflows/`）需增加 Windows 驱动构建 job 与签名步骤。
 3. **仓库结构**：当前是纯 Rust workspace + TypeScript，无 C/C++ 与驱动工程。新增 `drivers/meshlink-idd/` 目录（C++ + INF + `vcxproj`），不并入根 Cargo workspace。
 4. **安装生命周期**：被控端首次需装驱动。meshlink 守护进程是特权进程，适合承担「安装 / 升级 / 卸载驱动」；但需处理驱动文件签名校验、失败回滚、被控端重启提示。
 

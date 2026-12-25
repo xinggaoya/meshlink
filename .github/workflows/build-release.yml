@@ -1,0 +1,305 @@
+name: Build release
+
+# 发版：各平台安装包 + 版本清单发在本仓库的 Release 里。
+#
+# 产物流向：
+#
+# ```text
+# scripts/publish-release.ps1
+#   ├─ 核对版本号
+#   ├─ 打 tag 并推
+#   └─ gh workflow run ──────────▶ build-release.yml
+#                                     ├─ 检出源码
+#                                     ├─ 各平台各打各的
+#                                     └─ 发布 Release（含 manifest.json）
+# ```
+#
+# 质量门（ci.yml）与发版都在本仓库的 `.github/workflows/` 里。
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: '要构建的 ref（分支或 tag，如 v0.2.0）'
+        required: true
+      version:
+        description: '版本号（不带 v），要与源码里的版本号一致'
+        required: true
+  repository_dispatch:
+    types: [build-release]
+
+permissions:
+  contents: write # 建 Release / 上传产物
+
+env:
+  # 产物发到哪儿（公开）—— 客户端的自动更新就是从那儿取版本清单的。
+  PUBLISH_REPOSITORY: xinggaoya/meshlink
+
+jobs:
+  desktop:
+    # 桌面端（Tauri v2 + Vue 3）：独立 Rust 工程 + pnpm 前端，不在根 workspace 里。
+    #
+    # 三个平台**各在各的 runner 上打**（不交叉编译）：Tauri 的打包器要本机的
+    # 工具链（macOS 的 codesign、Linux 的 linuxdeploy），交叉打不出来。
+    name: 桌面端安装包（${{ matrix.label }}）
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      # 一个平台挂了不该把别的平台已经打出来的东西扔掉：
+      # 发布时用已经有的产物，失败在挂掉的那个 job 上看得见。
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            label: Windows
+            key: windows-x86_64
+            target: x86_64-pc-windows-msvc
+          - runner: macos-latest
+            label: macOS
+            key: macos-aarch64
+            target: aarch64-apple-darwin
+          - runner: ubuntu-24.04
+            label: Linux
+            key: linux-x86_64
+            target: x86_64-unknown-linux-gnu
+    env:
+      BUILD_REF: ${{ github.event.client_payload.ref || inputs.ref }}
+      BUILD_VERSION: ${{ github.event.client_payload.version || inputs.version }}
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BUILD_REF }}
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # **不给 `version`**：版本由 package.json 的 `packageManager` 字段决定
+      # （pnpm@12.21.0）。两个都写会被这个 action 判成「Multiple versions of
+      # pnpm specified」而直接失败。
+      - uses: pnpm/action-setup@v4
+
+      # lockfile 在仓库根（pnpm workspace 根），CI 里 pnpm 默认就是 --frozen-lockfile
+      - name: 安装前端依赖
+        run: pnpm install
+
+      # 版本号必须跟 tag 一致：tag 是 v0.2.0、装出来的程序却说自己 0.1.0，
+      # 这种事发出去就得重发。
+      - name: 核对版本号
+        shell: pwsh
+        run: pwsh scripts/check-version.ps1 -Expected "${{ env.BUILD_VERSION }}"
+
+      # ── 安装包要带的两个二进制 ───────────────────────────────────────
+      # 桌面端的安装包要带 `meshlinkd.exe`（守护进程）、`wintun.dll`（WinTun 驱动）
+      # 与 `wintun-LICENSE.txt`（官方许可，分发 DLL 必须随附）：
+      # NSIS 钩子（apps/desktop/src-tauri/windows/hooks.nsh）建的服务指向
+      # $INSTDIR\resources\meshlinkd.exe，tauri.conf.json 的 bundle.resources
+      # 收的是 resources/* —— 文件不在 resources/ 里的话，装完开机自启必失效
+      # （或分发许可不合规）。
+      - name: 编译守护进程（meshlinkd）
+        run: cargo build --release -p meshlink-daemon
+
+      # WinTun **只有 Windows 要**：macOS 用系统自带的 utun，Linux 用 /dev/net/tun。
+      - name: 下载 WinTun（wintun.dll + 官方许可）
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: pwsh scripts/fetch-wintun.ps1
+
+      # Linux 上要 Tauri（WebKitGTK）的系统依赖；macOS / Windows 自带。
+      - name: 装 Linux 的 WebKitGTK 依赖
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libxdo-dev \
+            libpipewire-0.3-dev \
+            libgbm-dev \
+            patchelf
+
+      # 把 meshlinkd.exe / wintun.dll / wintun-LICENSE.txt 复制进
+      # apps/desktop/src-tauri/resources/
+      - name: 准备打包资源
+        run: node apps/desktop/scripts/prepare-resources.mjs
+
+      - name: 构建前端
+        run: pnpm build
+
+      - name: 打安装包
+        run: pnpm tauri build --target ${{ matrix.target }}
+
+      # Tauri 打出来的东西名字不统一（`MeshLink_0.1.0_x64-setup.exe`…），
+      # 而版本清单里要按「平台键」索引它们 —— 收集脚本顺手改成统一的名字，
+      # 并写一份 index.json 说明每个文件是哪个平台的。
+      - name: 收集安装包
+        # **用 bash**：Windows runner 的默认 shell 是 PowerShell，
+        # 它不认反斜杠续行（那是 bash / sh 的写法）。
+        shell: bash
+        run: |
+          node scripts/ci/collect-artifacts.mjs \
+            "${{ matrix.key }}" \
+            "apps/desktop/src-tauri/target" \
+            ".artifacts/desktop" \
+            "${{ env.BUILD_VERSION }}"
+
+      - name: 上传桌面端产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.key }}
+          path: .artifacts/desktop
+          if-no-files-found: error
+          retention-days: 7
+
+  android:
+    # 安卓 APK：Ubuntu runner 自带 Android SDK 与 NDK，所以在这里交叉编译。
+    #
+    # 签名用**调试证书**（CI 里现生成一个）：不签名装不上，调试证书至少能装能跑。
+    # 代价是「调试证书签的包装不上正式签名的包」—— 换正式证书时用户得先卸载。
+    name: 安卓 APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      BUILD_REF: ${{ github.event.client_payload.ref || inputs.ref }}
+      BUILD_VERSION: ${{ github.event.client_payload.version || inputs.version }}
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BUILD_REF }}
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # **不给 `version`**：版本由 package.json 的 `packageManager` 字段决定
+      # （pnpm@12.21.0）。两个都写会被这个 action 判成「Multiple versions of
+      # pnpm specified」而直接失败。
+      - uses: pnpm/action-setup@v4
+
+      - name: 安装前端依赖
+        run: pnpm install
+
+      - name: 核对版本号
+        shell: pwsh
+        run: pwsh scripts/check-version.ps1 -Expected "${{ env.BUILD_VERSION }}"
+
+      - name: 打 APK
+        run: bash scripts/ci/build-android.sh "${{ env.BUILD_VERSION }}"
+
+      - name: 收集 APK
+        run: |
+          node scripts/ci/collect-artifacts.mjs \
+            "android-universal" \
+            "apps/android/src-tauri/gen/android/app/build/outputs/apk" \
+            ".artifacts/android" \
+            "${{ env.BUILD_VERSION }}"
+
+      - name: 上传安卓产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-universal
+          path: .artifacts/android
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    # 一个版本一个 Release：各平台的产物作为 workflow artifact 传上来，
+    # 在这里合并成一份 Release（含版本清单 manifest.json）。
+    #
+    # 客户端的自动更新读的是**这个仓库**的 Release —— 公开仓库的资产匿名可下，
+    # 不用 GitHub API（有限流），不用鉴权。
+    name: 发布 Release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    needs: [desktop, android]
+    steps:
+      # 发布 job 也要源码：更新说明是「两个版本之间的提交标题」。
+      - name: 检出源码
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.client_payload.ref || inputs.ref }}
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: 下载桌面端产物
+        uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          path: .artifacts/assets
+          merge-multiple: true
+
+      - name: 下载安卓产物
+        uses: actions/download-artifact@v4
+        with:
+          name: android-universal
+          path: .artifacts/assets
+          merge-multiple: true
+
+      - name: 定 tag
+        id: tag
+        run: |
+          # **tag 从版本号来**：ref 可能是分支（main），也可能是 tag（v0.2.0）。
+          # 只有 ref 本身就是「版本号 tag」时才用它 —— 否则一律用 v<版本号>
+          # （不然 ref=main 会发出一个叫 vmain 的 tag）。
+          #
+          # 清单里的下载地址也用这个 tag —— 两边**必须一致**，
+          # 不然清单里的 URL 指向一个不存在的 tag。
+          tag="v${{ github.event.client_payload.version || inputs.version }}"
+          case "${{ github.event.client_payload.ref || inputs.ref }}" in
+            v[0-9]*.[0-9]*.[0-9]*) tag="${{ github.event.client_payload.ref || inputs.ref }}" ;;
+          esac
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "==> tag = $tag"
+
+      - name: 生成更新说明
+        run: |
+          node scripts/ci/release-notes.mjs "${{ github.event.client_payload.ref || inputs.ref }}" \
+            > .artifacts/notes.md
+          cat .artifacts/notes.md
+
+      # 版本清单：客户端的自动更新读它。
+      # 每个文件都带 sha256 —— 下载端会核对。
+      - name: 生成版本清单
+        run: |
+          node scripts/ci/make-manifest.mjs \
+            --version "${{ github.event.client_payload.version || inputs.version }}" \
+            --repo "${{ env.PUBLISH_REPOSITORY }}" \
+            --tag "${{ steps.tag.outputs.tag }}" \
+            --assets .artifacts/assets \
+            --out .artifacts/manifest.json \
+            --notes-file .artifacts/notes.md
+          cat .artifacts/manifest.json
+
+      - name: 发布 Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_REPOSITORY: ${{ env.PUBLISH_REPOSITORY }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          VERSION: ${{ github.event.client_payload.version || inputs.version }}
+        run: |
+          # **重跑同一个版本时**：先把旧的 Release 删掉
+          # （否则 `gh release create` 会因为 tag 已存在而失败）。
+          if gh release view "$TAG" --repo "$RELEASE_REPOSITORY" >/dev/null 2>&1; then
+            echo "==> 已存在 $TAG，先删掉再发"
+            gh release delete "$TAG" --repo "$RELEASE_REPOSITORY" --yes
+          fi
+          gh release create "$TAG" \
+            .artifacts/assets/* \
+            .artifacts/manifest.json \
+            --repo "$RELEASE_REPOSITORY" \
+            --title "meshlink $VERSION" \
+            --notes-file .artifacts/notes.md
+          echo "==> 发布了 $TAG"

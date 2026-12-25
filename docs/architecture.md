@@ -45,7 +45,7 @@ IP 隧道跑在这条连接上，不感知路径是怎么打通的。
 | 桌面端 | `apps/desktop/` | Tauri v2 + Vue 3（独立 Cargo 工程） |
 | 安卓端 | `apps/android/` | Tauri v2 + VpnService 插件（独立 Cargo 工程） |
 | 界面层 | `packages/ui/` | `@meshlink/ui`：桌面端与安卓端共用 |
-| 构建仓库 | `xinggaoya/meshlink-build` | **只有 workflow、没有源码**：质量门与多平台产物构建 |
+| 自动化构建 | `.github/workflows/` | 质量门（`ci.yml`）与多平台产物构建/发版（`build-release.yml`） |
 
 ---
 
@@ -590,12 +590,9 @@ CLI 与桌面端都走它。
 
 ### 版本从哪来
 
-产物与版本清单发在构建仓库 [`xinggaoya/meshlink-build`](https://github.com/xinggaoya/meshlink-build)
-的 Release 里。那个仓库**不装源码** —— 它检出本仓库源码、编译、把二进制发成 Release。
+产物与版本清单发在本仓库的 Release 里，由 `.github/workflows/build-release.yml` 构建。
 
 ```text
-本仓库                              meshlink-build（构建仓库）
-────────────                       ──────────────────
 scripts/publish-release.ps1
   ├─ 核对 6 处版本号
   ├─ 打 tag v0.2.0
@@ -606,7 +603,7 @@ scripts/publish-release.ps1
                                     └─ 发 Release（含 manifest.json）
 ```
 
-本仓库没有 `.github/workflows` —— 质量门也在构建仓库跑（`scripts/ci.ps1` 触发）。
+质量门在 `.github/workflows/ci.yml`（push / PR 自动跑，`scripts/ci.ps1` 也可手动触发）。
 
 ### 客户端怎么用
 
@@ -618,7 +615,7 @@ scripts/publish-release.ps1
        「我的」页出现「安装」→ 用户点 → 系统安装器接管
 ```
 
-* 版本清单：`https://github.com/xinggaoya/meshlink-build/releases/latest/download/manifest.json`
+* 版本清单：`https://github.com/xinggaoya/meshlink/releases/latest/download/manifest.json`
   —— 公开仓库的资产匿名可下；不用 GitHub API（它有限流）。
 * 校验只做 **sha256**；**不做代码签名**、**不做静默替换**。
 * 平台键（`windows-x86_64` / `macos-aarch64` / `linux-x86_64` / `android-universal`）

@@ -1,14 +1,14 @@
 <#
 .SYNOPSIS
-	把质量门发到构建仓库去跑。
+	手动触发本仓库的质量门（ci.yml）并等结果。
 
 .DESCRIPTION
-	本仓库没有 `.github/workflows` —— 质量门在构建仓库（xinggaoya/meshlink-build）跑。
-	所以 push 之后不会自动跑门禁，用这个脚本手动触发。
+	质量门在本仓库的 `.github/workflows/ci.yml`（push / PR 会自动跑）；
+	这个脚本用于手动触发任意 ref 并等结果。
 
 	它做的事：
 	1. 看当前分支（没提交的话用 HEAD 的 sha）；
-	2. 在构建仓库 xinggaoya/meshlink-build 里触发 `ci.yml`；
+	2. 在本仓库 xinggaoya/meshlink 里触发 `ci.yml`；
 	3. 等结果。
 
 	用法：

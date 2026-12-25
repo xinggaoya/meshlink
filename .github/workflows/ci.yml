@@ -1,0 +1,343 @@
+name: CI
+
+# 质量门：fmt / clippy / test（三个平台）+ 两个 Tauri 工程 + 前端类型检查与单测。
+#
+# 触发：
+# * `push`（main）与 `pull_request` 自动跑。
+# * `workflow_dispatch` —— 手动跑，或由 `scripts/ci.ps1` 触发任意 ref。
+# * `repository_dispatch` —— 外部脚本也可以发过来。
+# * `schedule` —— 每 3 小时兜底跑一次；同一个提交验过一次就不再来一遍
+#   （账本是 Actions 的 cache，键 = 提交 sha）：命中说明验过。
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: '要验的 ref（分支、tag 或 sha，默认 main）'
+        required: false
+        default: 'main'
+  repository_dispatch:
+    types: [ci]
+  schedule:
+    - cron: '23 */3 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  detect:
+    # 决定这次要不要真跑门禁（兜底那条要去重）。
+    name: 看看这次要验什么
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      ref: ${{ steps.info.outputs.ref }}
+      sha: ${{ steps.info.outputs.sha }}
+      skip: ${{ steps.cache.outputs.cache-hit }}
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.event.client_payload.ref || github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: 记下这次要验的提交
+        id: info
+        run: |
+          echo "ref=$(git rev-parse --abbrev-ref HEAD)" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      # cache 的键就是提交 sha：命中 = 这个提交已经验过了。
+      #
+      # `path` 是这个 action 的**必填**输入（即使是 restore 模式）——
+      # 没给会直接报错「Input required and not supplied: path」。
+      # 没命中不是错（`fail-on-cache-miss: false`），只是说明这个提交还没验过。
+      - name: 读「验过的提交」
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          key: ci-verified-${{ steps.info.outputs.sha }}
+          path: .verified
+          fail-on-cache-miss: false
+
+  rust:
+    # Rust 工作区：fmt / clippy / test。
+    #
+    # 三个平台都跑：**非 Windows 的代码路径在 Windows 上根本编译不到** ——
+    # firewall 的空实现、router/unix.rs、service/other.rs、tun 的 Linux 分支
+    # 都是靠 `#[cfg]` 切出来的。Windows 上编译不到 = 坏了也不知道。
+    name: Rust 门禁（${{ matrix.label }}）
+    needs: detect
+    if: needs.detect.outputs.skip != 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            label: Windows
+          - runner: ubuntu-24.04
+            label: Linux
+          - runner: macos-latest
+            label: macOS
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.detect.outputs.sha }}
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: 格式检查
+        run: cargo fmt --all -- --check
+
+      - name: 静态检查
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: 单元测试
+        run: cargo test --workspace
+
+  desktop:
+    # 桌面端（Tauri v2 + Vue 3）：独立 Rust 工程 + pnpm 前端，不在根 workspace 里。
+    #
+    # **必须先构建前端再编译 Tauri 后端** —— 后端的编译期要读 `../dist`
+    # （把前端资源嵌进二进制）。而 `pnpm build` 的 prebuild 会检查
+    # `meshlinkd.exe` 与 `wintun.dll` 在不在（打包要带的两个二进制），
+    # 缺了就**直接失败**：安装包里少了守护进程的话，开机自启的计划任务照样
+    # 能建出来（schtasks 不查文件），登录后启动失败，也就是开机自启静默失效。
+    name: 桌面端
+    needs: detect
+    if: needs.detect.outputs.skip != 'true'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.detect.outputs.sha }}
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # **不给 `version`**：版本由 package.json 的 `packageManager` 字段决定
+      # （pnpm@12.21.0）。两个都写会被这个 action 判成「Multiple versions of
+      # pnpm specified」而直接失败。
+      - uses: pnpm/action-setup@v4
+
+      - name: 安装前端依赖
+        run: pnpm install
+
+      - name: 编译守护进程（打包要用的那两个二进制之一）
+        working-directory: ${{ github.workspace }}
+        run: cargo build --release -p meshlink-daemon
+
+      - name: 下载 WinTun（另一个）
+        working-directory: ${{ github.workspace }}
+        shell: pwsh
+        run: pwsh scripts/fetch-wintun.ps1
+
+      - name: 构建前端（顺带把两个二进制复制进 resources/）
+        run: pnpm build
+
+      - name: 前端单测
+        working-directory: ${{ github.workspace }}
+        run: pnpm -r test
+
+      - name: 类型检查（共享界面层）
+        working-directory: ${{ github.workspace }}
+        run: pnpm --filter @meshlink/ui typecheck
+
+      - name: 类型检查（Web 控制台）
+        working-directory: ${{ github.workspace }}
+        run: pnpm --filter @meshlink/web typecheck
+
+      - name: 单元测试（Tauri 后端）
+        working-directory: apps/desktop/src-tauri
+        run: cargo test
+
+      - name: 静态检查（Tauri 后端）
+        working-directory: apps/desktop/src-tauri
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: 格式检查（Tauri 后端）
+        working-directory: apps/desktop/src-tauri
+        run: cargo fmt --all -- --check
+
+  desktop-unix:
+    # 桌面端的 **Linux / macOS** 代码路径。
+    #
+    # **为什么要单列**：桌面端的 Tauri 后端里有一堆按平台分出来的实现
+    # （抓屏 / 注入 / 显示模式 / 服务托管），它们**只在对应平台上才编译** ——
+    # Windows 上编译不到 = 坏了也不知道。
+    #
+    # 这一格跑的是**同一个**桌面端工程，只是换个平台跑 ——
+    # 跟 `desktop` 那格（Windows）跑的是同一套命令。
+    name: 桌面端（${{ matrix.label }}）
+    needs: detect
+    if: needs.detect.outputs.skip != 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            label: Linux
+          - runner: macos-latest
+            label: macOS
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.detect.outputs.sha }}
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: pnpm/action-setup@v4
+
+      - name: 安装前端依赖
+        run: pnpm install
+
+      # Linux 上要 Tauri（WebKitGTK）的系统依赖；macOS 自带。
+      - name: 装 Linux 的 WebKitGTK 依赖
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libxdo-dev \
+            libpipewire-0.3-dev \
+            libgbm-dev \
+            patchelf
+
+      # 前端构建的 prebuild 会检查 `meshlinkd` 在不在（打包要带的守护进程），
+      # 缺了就直接失败 —— 所以得先把它编出来。
+      # WinTun **不用**（Linux / macOS 的虚拟网卡是系统自带的）。
+      - name: 编译守护进程（前端构建要检查它在不在）
+        run: cargo build --release -p meshlink-daemon
+
+      # Tauri 后端编译期要读 `../dist` —— 前端得先构建出来。
+      - name: 构建前端
+        run: pnpm build
+
+      - name: 单元测试（Tauri 后端）
+        working-directory: apps/desktop/src-tauri
+        run: cargo test
+
+      - name: 静态检查（Tauri 后端）
+        working-directory: apps/desktop/src-tauri
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: 格式检查（Tauri 后端）
+        working-directory: apps/desktop/src-tauri
+        run: cargo fmt --all -- --check
+
+  android:
+    # 安卓端（Tauri v2）：也是独立 Cargo 工程，同样不在根 workspace 里。
+    #
+    # 安卓的 Tauri 后端**编译期也要读 `../dist`**，所以前端得先构建出来。
+    # 交叉编译到安卓的 target 也要装上（没有它编不过）。
+    name: 安卓端
+    needs: detect
+    if: needs.detect.outputs.skip != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.detect.outputs.sha }}
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # **不给 `version`**：版本由 package.json 的 `packageManager` 字段决定
+      # （pnpm@12.21.0）。两个都写会被这个 action 判成「Multiple versions of
+      # pnpm specified」而直接失败。
+      - uses: pnpm/action-setup@v4
+
+      - name: 安装前端依赖
+        run: pnpm install
+
+      # Linux 上要 Tauri（WebKitGTK）的系统依赖 ——
+      # `tauri` 在 Linux 上是走 WebKitGTK 的，缺了连编译都过不去。
+      - name: 装 Linux 的 WebKitGTK 依赖
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libxdo-dev \
+            patchelf
+
+      - name: 装安卓的 Rust target
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi
+
+      - name: 构建前端（Tauri 后端编译期要读它）
+        run: pnpm --filter @meshlink/android build
+
+      - name: 单元测试（Tauri 后端）
+        working-directory: apps/android/src-tauri
+        run: cargo test
+
+      - name: 静态检查（Tauri 后端）
+        working-directory: apps/android/src-tauri
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: 格式检查（Tauri 后端）
+        working-directory: apps/android/src-tauri
+        run: cargo fmt --all -- --check
+
+  mark:
+    # 门禁全过了 → 记下「这个提交验过了」（cache 的键 = 提交 sha）。
+    #
+    # 只在**兜底那条**（定时）上有意义：手动跑与脚本触发的都无所谓。
+    name: 记下验过的提交
+    needs: [detect, rust, desktop, desktop-unix, android]
+    if: always() && github.event_name != 'pull_request' && needs.detect.outputs.skip != 'true' && needs.rust.result == 'success' && needs.desktop.result == 'success' && needs.desktop-unix.result == 'success' && needs.android.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 记一笔
+        run: |
+          mkdir -p .verified
+          echo "${{ needs.detect.outputs.sha }}" > .verified/sha
+
+      - name: 存进 cache
+        uses: actions/cache/save@v4
+        with:
+          key: ci-verified-${{ needs.detect.outputs.sha }}
+          path: .verified

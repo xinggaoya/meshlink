@@ -9,7 +9,7 @@
 //!
 //! ## 清单从哪来
 //!
-//! 公开构建仓库 `xinggaoya/meshlink-build` 的最新 Release 里有一个固定文件名的
+//! 本仓库 `xinggaoya/meshlink` 的最新 Release 里有一个固定文件名的
 //! 资产 [`MANIFEST_URL`]。客户端只读这一个 URL：
 //!
 //! * 不用 GitHub API（有限流，客户端不该为查版本号去调 API）；
@@ -36,9 +36,9 @@ use serde::{Deserialize, Serialize};
 use sha2::Digest;
 use tokio::io::AsyncWriteExt;
 
-/// 版本清单的固定地址（公开构建仓库最新 Release 里的 `manifest.json`）。
+/// 版本清单的固定地址（本仓库最新 Release 里的 `manifest.json`）。
 pub const MANIFEST_URL: &str =
-    "https://github.com/xinggaoya/meshlink-build/releases/latest/download/manifest.json";
+    "https://github.com/xinggaoya/meshlink/releases/latest/download/manifest.json";
 
 /// 下载超时（秒）。安装包几十 MB，慢网要留够时间。
 const DOWNLOAD_TIMEOUT_SECS: u64 = 1800;
@@ -84,7 +84,7 @@ pub struct UpdateAsset {
     pub size: u64,
 }
 
-/// 版本清单（公开构建仓库的 Release 资产 `manifest.json`）。
+/// 版本清单（本仓库 Release 的资产 `manifest.json`）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdateManifest {
     /// 版本号（`0.2.0` 这种三段式，可带预发布后缀）。

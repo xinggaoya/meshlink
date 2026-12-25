@@ -24,7 +24,7 @@
  * 「打包时用了旧服务端」这件事从**可能发生**变成**不可能发生**。
  *
  * **增量**：cargo 自己知道什么变了，源码没动时这一步几乎不花时间
- * （CI 里也是这个顺序，见 `xinggaoya/meshlink-build` 的 ci.yml）。
+ * （CI 里也是这个顺序，见 `.github/workflows/ci.yml`）。
  *
  * **按平台要不同的东西**：Windows 要三个文件；macOS / Linux 只要守护进程
  * （那边的虚拟网卡是系统自带的 utun / TUN，**不需要 WinTun**）。

@@ -513,12 +513,10 @@ adb emu kill
 
 ---
 
-## 发版（构建仓库）
+## 发版（GitHub Actions）
 
-本仓库没有 `.github/workflows`；质量门与产物构建都在构建仓库
-[`xinggaoya/meshlink-build`](https://github.com/xinggaoya/meshlink-build)：
-那边**只有 workflow、没有源码**（直接检出本仓库；公开仓库不需要额外令牌），
-构建脚本仍在本仓库的 `scripts/ci/**` 里（检出来之后调它 —— 两份脚本会漂移）。
+质量门（`.github/workflows/ci.yml`）与产物构建（`.github/workflows/build-release.yml`）
+都在本仓库；push / PR 自动跑门禁，`scripts/publish-release.ps1` 触发发版。
 
 ### 发一个版本
 
@@ -527,13 +525,13 @@ adb emu kill
 #    三个 package.json），脚本会核对：
 pwsh scripts/check-version.ps1
 
-# 2. 发版：核对版本号 → 打 tag → 让公开仓库出包 → 等结果
+# 2. 发版：核对版本号 → 打 tag → 让本仓库出包 → 等结果
 pwsh scripts/publish-release.ps1
 ```
 
 产物（Windows NSIS / macOS dmg / Linux deb + AppImage / 安卓 APK）与版本清单
 `manifest.json` 都发在**公开仓库的 Release** 里：
-`https://github.com/xinggaoya/meshlink-build/releases/tag/v<版本号>`。
+`https://github.com/xinggaoya/meshlink/releases/tag/v<版本号>`。
 
 ### 跑一遍质量门
 
@@ -548,7 +546,7 @@ pwsh scripts/ci.ps1 -Ref main  # 验某个 ref
 下载完在「我的」页给一个「安装」入口 —— **用户在系统安装器里点下一步**。
 
 * 版本清单的固定地址：
-  `https://github.com/xinggaoya/meshlink-build/releases/latest/download/manifest.json`
+  `https://github.com/xinggaoya/meshlink/releases/latest/download/manifest.json`
   （公开仓库的资产匿名可下；不用 GitHub API —— 它有限流）。
 * 校验只做 **sha256**（清单里写着，下载端核对）；**不做代码签名**、
   **不做静默替换**。
@@ -558,8 +556,7 @@ pwsh scripts/ci.ps1 -Ref main  # 验某个 ref
   一个键只能指向一个文件；自动更新走的是 `.deb`。
 
 > **两条要注意的**：① 安卓 APK 用**调试证书**签 —— 装不上正式签名的包，
-> 将来换正式证书时用户得先卸载；② ~~构建仓库的检出令牌~~ 已完成：源码仓库公开后
-> 构建仓库直接检出，无需令牌（`MESHLINK_SOURCE_TOKEN` 已从构建仓库删除）。
+> 将来换正式证书时用户得先卸载；② 发版与版本清单都在本仓库，不需要额外令牌（旧 `MESHLINK_SOURCE_TOKEN` 已删除）。
 
 ---
 

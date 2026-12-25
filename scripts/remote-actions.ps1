@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
-	跟构建仓库（xinggaoya/meshlink-build）打交道的公共函数。
+	跟当前仓库的 GitHub Actions 打交道的公共函数。
 
 .DESCRIPTION
-	质量门与产物构建都在构建仓库 xinggaoya/meshlink-build 上跑。
+	质量门与产物构建都在当前仓库 xinggaoya/meshlink 的 `.github/workflows/` 里跑。
 
 	这个文件是「发过去」与「等结果」的公共部分：
 	`scripts/ci.ps1`（跑门禁）与 `scripts/publish-release.ps1`（发版）都用它。
@@ -11,16 +11,16 @@
 	要装 `gh`（GitHub CLI）并登录：`gh auth login`。
 #>
 
-# 构建仓库（产物与版本清单都发在这儿）。
-$script:MeshlinkBuildRepo = 'xinggaoya/meshlink-build'
+# 当前仓库（产物与版本清单都发在这儿）。
+$script:MeshlinkRepo = 'xinggaoya/meshlink'
 
-function Get-MeshlinkBuildRepo {
-    return $script:MeshlinkBuildRepo
+function Get-MeshlinkRepo {
+    return $script:MeshlinkRepo
 }
 
 <#
 .SYNOPSIS
-	在公开仓库里触发一个 workflow，返回那次运行的编号。
+	在当前仓库里触发一个 workflow，返回那次运行的编号。
 
 .PARAMETER Workflow
 	workflow 文件名（`ci.yml` / `build-release.yml`）。
@@ -35,7 +35,7 @@ function Start-RemoteWorkflow {
         [hashtable]$Inputs = @{}
     )
 
-    $repo = Get-MeshlinkBuildRepo
+    $repo = Get-MeshlinkRepo
 
     # 记下**现在**有哪些运行 —— 触发之后新增的那个才是我们的。
     $before = @(Get-RemoteRunIds -Repo $repo -Workflow $Workflow)
@@ -115,7 +115,7 @@ function Wait-RemoteWorkflow {
         [int]$TimeoutMinutes = 90
     )
 
-    $repo = Get-MeshlinkBuildRepo
+    $repo = Get-MeshlinkRepo
     $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
 
     Write-Host "==> 等运行 $RunId 结束" -ForegroundColor Cyan

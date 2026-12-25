@@ -3,7 +3,7 @@
  * 生成版本清单（`manifest.json`）：客户端的自动更新读它。
  *
  * 用法：
- *   node scripts/ci/make-manifest.mjs --version 0.2.0 --repo xinggaoya/meshlink-build \
+ *   node scripts/ci/make-manifest.mjs --version 0.2.0 --repo xinggaoya/meshlink \
  *     --tag v0.2.0 --assets .artifacts/assets --out .artifacts/manifest.json \
  *     [--notes-file notes.md]
  *
